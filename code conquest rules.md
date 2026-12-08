@@ -1,510 +1,586 @@
-# **Overview**
-
-Write one program that commands a fleet of rovers: mine ore, haul it home, fight over the rich ground and raid enemy vaults. The team with the most ore in its bank when the dust settles wins.
-
-T200
-
-A real 1v1 game on a 24×24 map: Forge (blue) runs miners and carriers, Raiders (orange) hunt them. Replayed on a loop.
-
-## **The game in one minute**
-
-* Each team starts with **2 rovers** and **100 ore** next to its **vault**.  
-* Every turn your program reads what its rovers can see and answers with one command per rover: move, mine, attack, hand over cargo or scan for mines.  
-* Ore you carry home goes into your **bank**. The bank is both your **score** and your **money**: you spend it on new rovers and upgrades.  
-* Games last up to **300 turns**. Prelim games are **1v1**.
-
-## **What's in the game**
-
-* **Four [rover classes](https://code-conquest.shaastra.org/rules/rovers):** Standard, Miner, Carrier and Scout, each with different stats.  
-* [**Transfers**](https://code-conquest.shaastra.org/rules/transfers)**:** rovers can hand cargo to each other.  
-* **Special tiles:** [oil](https://code-conquest.shaastra.org/rules/oil) costs an extra turn, [portals](https://code-conquest.shaastra.org/rules/portals) link two tiles, and [mines](https://code-conquest.shaastra.org/rules/mines) are hidden until sensed or scanned.  
-* [**Combat**](https://code-conquest.shaastra.org/rules/combat)**:** destroying a rover pays a bounty and drops its cargo as coins. [Vaults](https://code-conquest.shaastra.org/rules/vaults-and-raids) have turrets and can be raided.
-
-## **Next steps**
-
-* New here? Follow the [Quickstart](https://code-conquest.shaastra.org/rules/quickstart) to run your first game locally.  
-* Read the rules page by page, starting with [The map](https://code-conquest.shaastra.org/rules/the-map).  
-* Writing a bot? The [Bot API](https://code-conquest.shaastra.org/rules/bot-api) describes exactly what your program reads and writes.
-
-# **Quickstart**
-
-From zero to a running game in five minutes.
-
-## **1\. Get the engine**
-
-The engine is a single C++17 program. [Download the starter kit](https://code-conquest.shaastra.org/downloads/code-conquest-starter-kit.zip), unzip it, and build the engine from its Engine/ folder:
-
-```
-cd Engine
-make
-```
-
-## **2\. Pick a starter bot**
-
-Engine/starter\_bots/ has two bots to copy:
-
-* python/ uses every mechanic: rover classes, transfers, scans and coin pickups.  
-* cpp/ is a minimal all-Standard bot that mines, fights and grabs coins.
-
-Build the C++ one first with make \-C starter\_bots/cpp.
-
-A bot is a folder with a bot.cmd file: one line, the command that starts your program.
-
-```
-python3 bot.py
-```
-
-## **3\. Play a game**
-
-```
-./conquest mybot starter_bots/cpp
-./conquest -s 42 mybot starter_bots/cpp          # a different map
-```
-
-The engine prints the result and writes replay.json. Your bot's stderr goes to logs/.
-
-**Note:** The same seed with the same bots always produces the same game.
-
-## **4\. Watch the replay**
-
-Open the [Viewer](https://code-conquest.shaastra.org/viewer) and drop replay.json onto it. You can scrub turns, follow any team's fog of war and hover tiles to inspect them.
-
-## **5\. Go further**
-
-* Speed up your loop with the [cq command-line tool](https://code-conquest.shaastra.org/rules/cli) or the [VS Code extension](https://code-conquest.shaastra.org/rules/vscode).  
-* When you're happy with your bot, follow [Submitting your bot](https://code-conquest.shaastra.org/rules/submitting).
-
-# **The map**
-
-Every team plays on the same terrain: maps are mirrored so nobody gets a better start.
-
-## **Size and symmetry**
-
-* Maps are **32×32** by default (the engine supports 16 to 96 tiles a side).  
-* Tournament maps vary in size, from 24×40 up to 48×32 (see [Format and scoring](https://code-conquest.shaastra.org/rules/format)).  
-* Maps are rotated by 180°, so both teams' surroundings are identical.  
-* Each team's **vault** sits near a corner, with a guaranteed corridor to the centre.
-
-## **Tiles**
-
-| Tile | What it does |
-| :---- | :---- |
-| Ground | Open terrain. |
-| Rock | Impassable. A move into rock is refused. |
-| Ore | Crystals you can mine. Clusters all over, a rich contested field in the centre and a small field next to each vault. |
-| [Oil](https://code-conquest.shaastra.org/rules/oil) | A rover that drives onto oil can't move on its next turn. |
-| [Portal](https://code-conquest.shaastra.org/rules/portals) | Linked pairs: step in, come out of the other one. |
-| [Mine](https://code-conquest.shaastra.org/rules/mines) | Hidden. 60 damage to the rover that steps on it, then gone. |
-| Dropped coins | Cargo from destroyed rovers. Stop on it to pick it up. |
-| [Vault](https://code-conquest.shaastra.org/rules/vaults-and-raids) | Your base. Rovers spawn here, cargo is deposited here, and it has a turret. |
-
-**Note:** You only see tiles near your rovers and vault. See [Vision](https://code-conquest.shaastra.org/rules/vision).
-
-# **Rovers**
-
-Every rover runs the same program, yours, but comes in four classes with different strengths.
-
-T7
-
-Every class runs the same bot program.
-
-## **Spawning**
-
-* Spawn at your vault with S \<CLASS\> (just S means STANDARD).  
-* One spawn per turn, and only if your vault tile is empty.  
-* At most **40 rovers** per team.
-
-## **Classes**
-
-| Class | Cost | HP | Cargo | Mines | Attack | Vision | Special |
-| :---- | :---- | :---- | :---- | :---- | :---- | :---- | :---- |
-| **Standard** | 100 | 100 | 60 | 10 | 20 | 4 | The fighter. |
-| **Miner** | 115 | 80 | 84 | 20 | 10 | 4 | Mines twice as fast. |
-| **Carrier** | 75 | 120 | 180 | can't | 10 | 4 | Pairs with miners through [transfers](https://code-conquest.shaastra.org/rules/transfers). |
-| **Scout** | 70 | 60 | 30 | 5 | 10 | 7 | Senses [mines](https://code-conquest.shaastra.org/rules/mines) within 2 tiles. |
-
-[Upgrades](https://code-conquest.shaastra.org/rules/upgrades) scale with the class: a Carrier gets 3× the Cargo upgrade, a Miner 2× the Drill upgrade.
-
-# **Movement**
-
-M \<id\> N\|E\|S\|W moves a rover one tile. Everyone moves at the same time.
-
-T5
-
-One steps aside and both get through.
-
-## **Rules**
-
-* Moves into rock or off the map are refused.  
-* Moving onto a tile where another rover stays put is refused.  
-* If two rovers try to enter the same tile, **neither moves**.  
-* If two rovers try to swap places, **neither moves**.  
-* Moving into a tile another rover is leaving is fine.  
-* A rover that entered [oil](https://code-conquest.shaastra.org/rules/oil) last turn can't move this turn.  
-* Stepping onto a [portal](https://code-conquest.shaastra.org/rules/portals) moves you to its partner.
-
-**Note:** These collision rules apply to your own rovers too.
-
-# **Mining and depositing**
-
-Ore only counts once it's in your bank.
-
-T6
-
-The Miner already has 60 and heads home.
-
-## **Mining**
-
-* X \<id\> mines the tile the rover stands on.  
-* A Standard mines **10** per turn, a Miner **20**, a Scout 5; Carriers can't mine. The Drill [upgrade](https://code-conquest.shaastra.org/rules/upgrades) adds more.  
-* Mining stops when the tile is empty or the rover's cargo is full.
-
-## **Depositing**
-
-* Cargo is deposited **automatically** when a rover ends its turn within **1 tile** of your vault.  
-* Deposited ore goes into your bank: your score and your money.  
-* Cargo still on a rover when the game ends **doesn't count**.
-
-# **Transfers**
-
-T \<id\> \<target\> \[amount\] hands cargo to one of your own rovers within 1 tile.
-
-T6
-
-The Miner keeps mining.
-
-## **Rules**
-
-* The target must be your own rover, within **1 tile** (Manhattan distance).  
-* Without an amount, the rover gives as much as the target can hold.  
-* Transfers happen **after movement and mining**, so a carrier can drive up and receive cargo in the same turn.  
-* Transfers resolve in increasing rover id, so ore can be passed along a chain in one turn.  
-* Giving is the rover's action for the turn; receiving is free.
-
-# **Oil**
-
-Oil slicks slow down anything that drives into them.
-
-T6
-
-Off the oil.
-
-## **Rules**
-
-* A rover that **moves onto** oil is **stuck** on its next turn: move commands are refused.  
-* Stuck rovers can still mine, attack, transfer or scan.  
-* Standing still on oil doesn't re-stick you; only entering it does.  
-* Bots see oil as \~ and a stuck flag on each rover.
-
-# **Portals**
-
-Portals come in linked pairs. Step in, come out somewhere else.
-
-T1
-
-A wall of rock splits the map. Portals come in numbered pairs.
-
-## **Rules**
-
-* A rover that **moves onto** a portal comes out of its partner on the same turn.  
-* If the exit tile is occupied, the rover stays on the entrance and your bot gets a warning.  
-* Standing on a portal doesn't trigger it; you have to step onto it.  
-* Each team gets the same number of portal pairs, mirrored like the rest of the map.  
-* **You don't know where a portal leads** until one of your rovers has used it. After that, the pair appears in your PORTALS list every turn.
-
-# **Mines and scanning**
-
-Concealed mines are scattered around the map. You can't see them until you look.
-
-Blue's view
-
-T5
-
-The revealed mine now shows on Blue's map.
-
-## **Mines**
-
-* A mine deals **60 damage** to the rover that moves onto it, then it's gone for everyone.  
-* A Standard (100 hp) or a Miner (80 hp) survives one mine; a Scout (60 hp) doesn't.  
-* Mines are never within 4 tiles of a vault, on oil or on a portal.
-
-## **Finding them**
-
-* **Sense:** Scouts sense mines within 2 tiles, and the Sensor [upgrade](https://code-conquest.shaastra.org/rules/upgrades) adds 1 to every rover's sensing range.  
-* **Scan:** R \<id\> costs **25 ore** and reveals every mine within **6 tiles** of that rover for the rest of the game.  
-* Known mines appear as H in your tile list.
-
-# **Combat**
-
-Rovers can attack enemies next to them. Kills pay.
-
-T4
-
-Attacks land at the same time; 2 attackers deal 40\.
-
-## **Attacking**
-
-* A \<id\> \<target\> attacks an enemy rover within **1 tile** (Manhattan distance).  
-* Damage is the attacker's attack value: 20 for a Standard, 10 for the other classes, plus Weapon [upgrades](https://code-conquest.shaastra.org/rules/upgrades).  
-* All attacks land at the same time, **from where rovers stood at the start of the turn**. Moving away doesn't dodge an attack that turn.  
-* Several attackers on one target add up.
-
-## **When a rover is destroyed**
-
-* Its whole cargo drops on its tile as **coins**. Any rover that ends its turn there picks up as much as fits, no action needed.  
-* The team that hit it gets the kill and a **bounty** of 60% of its build cost, paid straight into the bank. Rovers destroyed by mines or turrets pay no bounty.
-
-# **Vaults and raids**
-
-Your vault is where rovers spawn and cargo is banked. Enemy vaults can be raided.
-
-T10
-
-Stolen ore counts once it's deposited at home.
-
-## **Turrets**
-
-* Every vault shoots **every enemy rover within 2 tiles** for **10 damage per turn**.
-
-## **Raids**
-
-* An enemy rover standing **on** your vault steals up to **25 ore per turn** from your bank, up to its free cargo.  
-* Stolen ore counts for the raider once it's deposited at its own vault.
-
-You only see what's near your rovers and your vault. Everything else you have to remember.
-
-Blue's view
-
-T4
-
-Scouts see 7 tiles instead of 4\.
-
-## **Rules**
-
-* Each rover and your vault see a circle of radius **4** (tiles with dx² \+ dy² ≤ r² \+ r).  
-* Scouts see **7**; the Sensor [upgrade](https://code-conquest.shaastra.org/rules/upgrades) adds 1 per level.  
-* Each turn you get every visible tile (terrain, ore, coins) and every visible rover.  
-* Tiles outside vision aren't sent; you only receive what is in vision this turn.  
-* Hidden [mines](https://code-conquest.shaastra.org/rules/mines) need sensing or scanning, not just vision.
-
-# **Upgrades**
-
-Team-wide upgrades bought with U \<NAME\>, one per turn. They last the whole game.
-
-## **Costs**
-
-Each upgrade has 3 levels. Levels 1, 2 and 3 cost **150**, **300** and **600** ore.
-
-## **Effects (per level)**
-
-| Upgrade | Effect |
-| :---- | :---- |
-| CARGO | \+30 cargo |
-| DRILL | \+5 ore mined per turn |
-| ARMOR | \+40 max HP; existing rovers are healed by the same amount |
-| WEAPON | \+10 attack |
-| SENSOR | \+1 vision and \+1 mine-sensing range |
-
-Bonuses scale with each class's percentages (see [Config](https://code-conquest.shaastra.org/rules/config)): a Carrier gets 3× the Cargo bonus and no Drill bonus, a Miner 2× the Drill bonus, and Miners, Carriers and Scouts all get half the Weapon bonus.
-
-# **The cq command-line tool**
-
-Run matches, check and benchmark your bot, and watch replays, all from the terminal.
-
-## **Install**
-
-cq is in the tools/ folder of the [starter kit](https://code-conquest.shaastra.org/downloads/code-conquest-starter-kit.zip). It needs **Python 3.8+** and a C++ compiler (**g++** or clang++) to build the engine. It has no other dependencies.
-
-**Note:** cq and the engine run on **Linux and macOS**. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install) and do everything inside it.
-
-```
-pip install tools/code_conquest_cli-0.1.0-py3-none-any.whl
-cq setup Engine          # once: remember the engine folder and build it
-cq doctor                # checks python, compiler, engine and viewer
-```
-
-## **Your first match**
-
-```
-cq new mybot             # copy the Python starter bot (or: cq new mybot --lang cpp)
-cq run mybot --open      # play it against the Python starter bot and open the replay
-```
-
-A bot is a folder with a bot.cmd file: one line, the command that starts your program, run inside the folder. python and cpp stand for the two starter bots. If your bot folder has a Makefile, cq runs make before every match.
-
-## **Commands**
-
-| Command | What it does |  |
-| :---- | :---- | :---- |
-| \`cq new mybot \[--lang python\\ | cpp\]\` | copy a starter bot into mybot/ |
-| cq run mybot | one match against the Python starter bot |  |
-| cq run mybot \--vs cpp | pick the opponent (python, cpp or a bot folder) |  |
-| cq run mybot otherbot | two bots head to head (give 1, 2 or 4 bots) |  |
-| cq run mybot \-s 7 \--size 40x24 \--turns 150 | choose the seed, map size and number of turns |  |
-| cq run mybot \--set start\_bank=200 | override any [config](https://code-conquest.shaastra.org/rules/config) value (repeatable) |  |
-| cq run mybot \--open | open the replay in your browser afterwards |  |
-| cq bench mybot \--vs python \--vs cpp \-n 20 | 20 seeds from both seats per opponent: wins, losses, draws, win rate, scores, timeouts and which seeds you lost |  |
-| cq check mybot | sanity-check before you submit: bot.cmd exists and runs, make works, two short games, crashes, timeouts, slow turns, engine warnings. Exits with code 1 on problems |  |
-| cq view \[replay.json\] \[-t TURN\] | open a replay in the viewer (default: your last match); works offline |  |
-| cq logs \[-p 0\] \[-n 50\] \[-w\] | your bot's stderr from the last match (\-w: only engine warnings) |  |
-| cq matches | list recent matches in this folder |  |
-| cq map \-s 7 \--size 40x24 | print the map for a seed |  |
-
-## **Where things go**
-
-Every match is saved under .cq/matches/\<time\>\_\<bots\>\_s\<seed\>/ in the folder you ran cq from: replay.json, results.json and logs/. Add .cq/ to your .gitignore. Set NO\_COLOR=1 to turn colours off. cq run \--json prints a machine-readable result.
-
-cq finds the engine from \--engine DIR, then \$CQ\_ENGINE, then the folder saved by cq setup, then the current folder and its parents.
-
-## **Practising on the tournament maps**
-
-The starter kit includes the 20 tournament maps. From the kit's Engine/ folder:
-
-```
-python3 play_map.py --list                                  # the maps
-python3 play_map.py m06 mybot starter_bots/cpp              # play map m06
-```
-
-The same map with the same bots always gives the same game.
-
-## **Tips**
-
-* Run cq bench before every submission: one lucky seed tells you little.  
-* cq check is the quickest way to catch a bot that crashes or times out.  
-* Read cq logs when a game goes wrong; print to **stderr** in your bot, never to stdout (stdout is the protocol).
-
-[Previous](https://code-conquest.shaastra.org/rules/upgrades)
-
-# **VS Code extension**
-
-Run matches, check and benchmark your bot, and watch replays without leaving the editor.
-
-## **Install**
-
-The extension is tools/code-conquest-0.1.0.vsix in the [starter kit](https://code-conquest.shaastra.org/downloads/code-conquest-starter-kit.zip).
-
-```
-code --install-extension tools/code-conquest-0.1.0.vsix
-```
-
-Or in VS Code: **Extensions → ⋯ → Install from VSIX…**. It carries its own copy of [cq](https://code-conquest.shaastra.org/rules/cli), so you only need **python3** (3.8+) and **g++** on your PATH. Works on Linux, macOS and WSL (on Windows, open your folder with the WSL extension).
-
-## **Set up**
-
-1. Open your bot's folder (or the starter kit) in VS Code.  
-2. Run **Code Conquest: Set Engine Folder…** and pick the Engine folder. You can skip this if the engine is inside your workspace, or if you already ran cq setup.  
-3. Run **Code Conquest: Doctor** to check everything.
-
-## **What you get**
-
-* **Code Conquest sidebar** in the activity bar:
-
-\- **Bots** lists every folder with a bot.cmd, with ▶ Run, ✓ Check and 📈 Benchmark buttons. \- **Matches** lists recent matches with their score, and a warning icon if a bot timed out or was eliminated. Click one to watch it.
-
-* **Run a match** with ▶ in the editor title while a bot file is open, the status-bar button, or **Code Conquest: Run Match…** (pick your bot, the opponent and a seed). **Run Last Match Again** repeats it. The replay opens automatically and a notification offers **Replay** and **Logs**.  
-* **Replay viewer** in a tab: the same viewer as the [website](https://code-conquest.shaastra.org/viewer). It opens .cq/matches/\*\*/replay.json files directly; for any other replay use **Open With… → Code Conquest Replay**. It follows your light or dark theme and reloads when the file changes.  
-* **Check Bot** and **Benchmark Bot** run cq check and cq bench in a terminal.  
-* **New Bot from Starter…** copies the Python or C++ starter bot.
-
-## **Settings**
-
-| Setting | Default |  |
-| :---- | :---- | :---- |
-| codeConquest.enginePath | empty | engine folder; empty means the one from cq setup or found in the workspace |
-| codeConquest.defaultOpponent | python | python, cpp, or a bot folder in the workspace |
-| codeConquest.seed | 1 | default seed |
-| codeConquest.benchSeeds | 10 | seeds per opponent for Benchmark |
-| codeConquest.openReplayAfterRun | true | open the replay when a match ends |
-| codeConquest.extraArgs | \[\] | extra cq run arguments, e.g. \["--turns","150"\] |
-| codeConquest.python | python3 | interpreter for the bundled CLI |
-| codeConquest.cliPath | empty | use an installed cq instead of the bundled one |
-
-Matches are saved in .cq/ in your workspace. Add it to .gitignore.
-
-# **Submitting your bot**
-
-How to upload your bot, and what we do with it.
-
-## **Before you submit**
-
-1. Run cq check mybot (see the [cq tool](https://code-conquest.shaastra.org/rules/cli)) or play a few games with ./conquest. Make sure the bot doesn't crash or time out.  
-2. Make sure your bot **builds and runs from bot.cmd alone**. We run it the same way you do: the command in bot.cmd, inside your bot's folder. C++ bots need their Makefile and sources; we build them with make.  
-3. Read [Limits](https://code-conquest.shaastra.org/rules/limits) for the time and memory your bot gets. Memory is measured before zipping.
-
-## **Make the zip**
-
-Zip your **bot folder**. bot.cmd must be at the top of the zip, or inside a single folder at the top.
-
-```
-cd mybot
-zip -r ../mybot.zip .
-```
-
-or zip the folder itself: zip \-r mybot.zip mybot/.
-
-| Rule | Limit |
-| :---- | :---- |
-| File type | one .zip per upload |
-| Zip size | 1 MB |
-| Unzipped size | 2 MB |
-| Files | 50 |
-| Required | bot.cmd (top level or inside one folder) |
-| Not allowed | encrypted zips, symlinks, paths with .. |
-
-Don't include build outputs, .cq/ match folders, replays or node\_modules. Keep it small.
-
-## **Upload**
-
-1. [Log in](https://code-conquest.shaastra.org/login) and open the [Submit](https://code-conquest.shaastra.org/submit) page.  
-2. Drop your .zip, choose **Python** or **C++**, add an optional note for your team, and press **Upload submission**.  
-3. Your first upload becomes **active** automatically. After that, uploads are saved but don't replace your active bot until you press **Make active** on the one you want.
-
-## **Limits and history**
-
-* **6 uploads per team per hour.**  
-* We keep your **newest 20** uploads; older ones are deleted. Your active submission is never deleted.  
-* Anyone on the team can upload and choose the active bot.  
-* Uploads open when prelims start. Until then the page shows that submissions are locked.
-
-## **What happens next**
-
-We run each team's **active** submission against the others in ranked 1v1 matches and update the [leaderboard](https://code-conquest.shaastra.org/leaderboard) by hand after each round, so it doesn't change the moment you upload. During the first days of prelims we also email you the replays of your matches. See [Format](https://code-conquest.shaastra.org/rules/format) for how pairing and scoring work.
-
-**Tip:** Submit early and often. You can always switch back to an older submission with **Make active**.
-
-# **Format and scoring**
-
-How games are won, and how the competition is structured.
-
-## **Winning a game**
-
-* A game lasts up to **300 turns**, or until one team is eliminated.  
-* If one team is eliminated, the other wins. Otherwise the higher **bank** wins.  
-* Ties go to total ore deposited over the game, then rovers alive.
-
-## **Elimination**
-
-A team is eliminated when:
-
-* it's **wiped out**: no rovers left and not enough ore for the cheapest rover;  
-* its bot crashes or stops reading input;  
-* it times out more than 3 times (see [Limits](https://code-conquest.shaastra.org/rules/limits)).
-
-Once a team is eliminated the game ends and the other team wins.
-
-## **The competition**
-
-* Prelim games are **1v1**. Pairing is Elo based. The finals are a free-for-all among the top teams.  
-* A match is a series of games on different maps. The team that wins the most games wins the match.  
-* Games are played on a fixed set of **20 tournament maps**, square and rectangular (from 24×40 up to 48×32). They are listed in the starter kit (Engine/maps/maps.json) so you can practise on every one. Every map is symmetric, so both sides get the same layout.  
-* Prelims run **Dec 4–10**. The **finals are on Jan 4**; details will be announced later.
-
-# **Conduct**
-
-Play fair, and help keep the game fun for everyone.
-
-* One account per person and one team per person.  
-* No attempts to break, slow down or escape the game engine sandbox.  
-* Organisers may disqualify bots that exploit engine bugs. Report bugs instead.  
-* Be respectful to other participants and organisers.
-
+#!/usr/bin/env python3
+"""Code Conquest bot -- phase 1: home-field opening + miner/carrier rotation.
+
+Plan
+  1. Opening: mine the small ore field next to our vault. Ore mined within 1 tile of the vault
+     banks itself, so this pays for the expedition with zero hauling.
+  2. Expedition: pick the richest known ore cluster ("the field"). Send only as many miners there
+     as our carriers can actually haul home (worked out from the round-trip distance), keep the
+     rest on the home field. Standards guard the field, a scout keeps lookout and scans it once.
+  3. Carriers rotate: drive to a loaded field miner, fill up, go home, repeat.
+  4. Safety: carriers with cargo and unguarded miners/scouts run home when enemies get close.
+  5. Endgame: stop spending near the end and bring every bit of cargo home before the last turn
+     (cargo still on a rover when the game ends does not count).
+
+RULE #1: stdout is for commands only. Debug output goes to stderr via log().
+"""
+import sys
+import time
+from collections import deque
+
+DIRS = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
+UPGRADES = ["CARGO", "DRILL", "ARMOR", "WEAPON", "SENSOR"]
+
+# ---------------------------------------------------------------- tunables (tweak these first)
+HOME_RADIUS = 7            # ore within this distance of our vault counts as "home field"
+FIELD_RADIUS = 2           # tiles around the field centre that belong to the field
+ENEMY_VAULT_KEEPOUT = 2    # never path within turret range of an enemy vault
+SPEND_CUTOFF = 60          # stop spawning / upgrading this many turns before the end
+HOME_MARGIN = 6            # extra turns of slack when heading home for the endgame
+DANGER_RADIUS = 3          # enemies this close make non-fighters think about running
+GUARD_RADIUS = 5           # standards engage enemies this close to the field
+COIN_RADIUS = 4            # detour this far for dropped coins
+MIN_COINS = 15             # ...but only if the pile is worth it
+CARRIER_FULL = 0.85        # a carrier heads home once this full
+BFS_NODE_CAP = 6000        # keeps a single path search cheap on big maps
+TIME_BUDGET = 0.6          # fraction of turn_ms we allow ourselves before going lazy
+
+# First rovers to buy, in order. After that we keep the ratios balanced (see pick_spawn).
+BUILD_ORDER = ["MINER", "MINER", "CARRIER", "SCOUT", "MINER", "CARRIER",
+               "STANDARD", "MINER", "CARRIER", "STANDARD"]
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+def read_block():
+    lines = []
+    for raw in sys.stdin:
+        line = raw.strip()
+        if line == "END":
+            return lines
+        lines.append(line)
+    sys.exit(0)  # engine closed stdin: game over
+
+
+def dist(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+
+class Bot:
+    def __init__(self):
+        it = iter(read_block())
+        _, me, n_players, w, h, max_turns = next(it).split()
+        self.me, self.P, self.W, self.H = int(me), int(n_players), int(w), int(h)
+        self.max_turns = int(max_turns)
+        self.cfg = {}
+        for _ in range(int(next(it).split()[1])):
+            k, v = next(it).split()
+            self.cfg[k] = int(v)
+        self.vaults = {}
+        for _ in range(int(next(it).split()[1])):
+            p, x, y = map(int, next(it).split())
+            self.vaults[p] = (x, y)
+        self.home = self.vaults[self.me]
+        self.enemy_vaults = [v for p, v in self.vaults.items() if p != self.me]
+
+        # Memory that persists across turns (we only see what's in vision each turn).
+        self.tile = {}       # (x, y) -> '#' rock, '.' open, 'H' known mine, '~' oil, 'P' portal
+        self.ore = {}        # (x, y) -> last seen ore
+        self.coins = {}      # (x, y) -> last seen dropped coins
+        self.portals = {}
+        self.spawned = 0
+        self.field = None    # centre of the cluster we are expedition-mining
+        self.field_turn = -99
+        self.scanned = set() # field centres we already paid to scan
+        self.role = {}       # rover id -> "field" | "home" (miners only)
+        self.carrier_state = {}  # carrier id -> "load" | "haul"
+
+        # Turret keep-out zone, computed once.
+        self.keepout = set()
+        for (vx, vy) in self.enemy_vaults:
+            r = ENEMY_VAULT_KEEPOUT
+            for dx in range(-r, r + 1):
+                for dy in range(-r, r + 1):
+                    if abs(dx) + abs(dy) <= r:
+                        self.keepout.add((vx + dx, vy + dy))
+
+    # ------------------------------------------------------------------ parsing
+    def read_turn(self):
+        it = iter(read_block())
+        self.t0 = time.time()
+        self.turn = int(next(it).split()[1])
+        self.players = {}
+        for _ in range(int(next(it).split()[1])):
+            q, bank, alive, *lv = map(int, next(it).split())
+            self.players[q] = {"bank": bank, "alive": alive, "levels": dict(zip(UPGRADES, lv))}
+        self.my_rovers, self.enemies = [], []
+        for _ in range(int(next(it).split()[1])):
+            rid, owner, x, y, hp, cargo, cls, stuck = next(it).split()
+            r = {"id": int(rid), "owner": int(owner), "x": int(x), "y": int(y), "hp": int(hp),
+                 "cargo": int(cargo), "cls": cls, "stuck": stuck == "1"}
+            r["pos"] = (r["x"], r["y"])
+            (self.my_rovers if r["owner"] == self.me else self.enemies).append(r)
+        for _ in range(int(next(it).split()[1])):
+            x, y, t, o, c = next(it).split()
+            pos = (int(x), int(y))
+            self.tile[pos] = t
+            self.ore[pos] = int(o)
+            self.coins[pos] = int(c)
+        for _ in range(int(next(it).split()[1])):
+            ax, ay, bx, by = map(int, next(it).split())
+            self.portals[(ax, ay)] = (bx, by)
+            self.portals[(bx, by)] = (ax, ay)
+        for _ in range(int(next(it).split()[1])):
+            log(f"[turn {self.turn}] engine warning: {next(it)}")
+        # Coins we can see vanish once picked up; forget piles we no longer see as non-zero.
+        self.coins = {p: c for p, c in self.coins.items() if c > 0}
+
+    # ------------------------------------------------------------------ helpers
+    def level(self, name):
+        return self.players[self.me]["levels"].get(name, 0)
+
+    def stat(self, cls, key):
+        if cls == "STANDARD":
+            return 100 if key in ("hp", "cargo", "mine", "attack") else 0
+        return self.cfg.get(f"{cls.lower()}_{key}", 100)
+
+    def cost(self, cls):
+        return self.cfg["spawn_cost"] if cls == "STANDARD" else self.cfg[f"{cls.lower()}_cost"]
+
+    def cargo_cap(self, r):
+        base = self.cfg.get("base_cargo", 60) + self.cfg.get("up_cargo", 30) * self.level("CARGO")
+        return base * self.stat(r["cls"], "cargo") // 100
+
+    def mine_rate(self, cls):
+        """Approximate ore per turn, used only for planning."""
+        base = 10 + 5 * self.level("DRILL")
+        return base * self.stat(cls, "mine") // 100
+
+    def upgrade_cost(self, lv):
+        return self.cfg.get(f"up_cost_{lv}", {1: 150, 2: 300, 3: 600}.get(lv, 10 ** 9))
+
+    def turns_left(self):
+        return self.max_turns - self.turn
+
+    def out_of_time(self):
+        budget = self.cfg.get("turn_ms", 100) / 1000.0 * TIME_BUDGET
+        return time.time() - self.t0 > budget
+
+    def deposit_tile(self, c):
+        """Ending a turn here banks our cargo. Never the vault itself: that would block spawns."""
+        return c != self.home and dist(c, self.home) <= self.cfg.get("deposit_range", 1)
+
+    def passable(self, pos, blocked, avoid_oil):
+        x, y = pos
+        if not (0 <= x < self.W and 0 <= y < self.H):
+            return False
+        t = self.tile.get(pos, ".")
+        if t in "#H" or pos in blocked or pos in self.keepout:
+            return False
+        if avoid_oil and t == "~":
+            return False
+        return True
+
+    def bfs_step(self, start, is_goal, blocked):
+        """First direction on a shortest path to any goal cell. Tries to avoid oil first."""
+        if is_goal(start):
+            return None
+        for avoid_oil in (True, False):
+            seen = {start: None}
+            q = deque([start])
+            while q and len(seen) < BFS_NODE_CAP:
+                cur = q.popleft()
+                for d, (dx, dy) in DIRS.items():
+                    nxt = (cur[0] + dx, cur[1] + dy)
+                    if nxt in seen or not self.passable(nxt, blocked, avoid_oil):
+                        continue
+                    seen[nxt] = d if cur == start else seen[cur]
+                    if is_goal(nxt):
+                        return seen[nxt]
+                    q.append(nxt)
+        return None
+
+    # ------------------------------------------------------------------ planning
+    def home_ore(self):
+        return [c for c, o in self.ore.items()
+                if o > 0 and dist(c, self.home) <= HOME_RADIUS and self.tile.get(c) not in "~H"]
+
+    def field_score(self, c):
+        return self.field_ore(c) / (1 + 0.08 * dist(c, self.home))
+
+    def pick_field(self):
+        """Richest known ore cluster outside the home field, discounted by distance from home.
+        Sticky: we only move to a new field when it is clearly better (walking costs turns)."""
+        if self.turn - self.field_turn < 10 and self.field:
+            return
+        self.field_turn = self.turn
+        best, best_score = None, 0
+        rich = [c for c, o in self.ore.items() if o > 0 and dist(c, self.home) > HOME_RADIUS
+                and all(dist(c, ev) > 6 for ev in self.enemy_vaults)]
+        for c in rich:
+            score = self.field_score(c)
+            if score > best_score:
+                best, best_score = c, score
+        current = self.field_score(self.field) if self.field else 0
+        if best and (current < 40 or best_score > 1.5 * current):
+            if best != self.field:
+                log(f"[turn {self.turn}] field -> {best} (score {best_score:.0f}, was {current:.0f})")
+            self.field = best
+
+    def field_ore(self, centre):
+        return sum(o for c, o in self.ore.items()
+                   if o > 0 and dist(c, centre) <= FIELD_RADIUS and self.tile.get(c) not in "~H")
+
+    def in_field(self, c):
+        return self.field is not None and dist(c, self.field) <= FIELD_RADIUS
+
+    def carriers_per_miner(self):
+        """How many carriers one field miner keeps busy: ore mined per round trip / carrier cargo."""
+        if not self.field:
+            return 99
+        round_trip = 2 * dist(self.home, self.field) + 4
+        ccap = (self.cfg.get("base_cargo", 60) + self.cfg.get("up_cargo", 30) * self.level("CARGO")) \
+            * self.stat("CARRIER", "cargo") // 100
+        return max(0.5, self.mine_rate("MINER") * round_trip / max(1, ccap))
+
+    def assign_roles(self, miners, carriers):
+        """Up to 2 miners work the home field while it has ore (no hauling needed there);
+        everyone else goes to the field. Field miners walk their own ore home when no carrier
+        is close, so a carrier shortage slows them down instead of idling them."""
+        alive = {m["id"] for m in miners}
+        self.role = {k: v for k, v in self.role.items() if k in alive}
+        if not self.field:
+            for m in miners:
+                self.role[m["id"]] = "home"
+            return
+        home_slots = min(2, len(self.home_ore()) // 2)
+        want = max(0, len(miners) - home_slots)
+        current = [m for m in miners if self.role.get(m["id"]) == "field"]
+        others = sorted((m for m in miners if self.role.get(m["id"]) != "field"),
+                        key=lambda m: dist(m["pos"], self.field))
+        while len(current) > want:
+            self.role[current.pop()["id"]] = "home"
+        while len(current) < want and others:
+            m = others.pop(0)
+            self.role[m["id"]] = "field"
+            current.append(m)
+        for m in others:
+            self.role.setdefault(m["id"], "home")
+
+    def pick_spawn(self, counts):
+        if self.spawned < len(BUILD_ORDER):
+            return BUILD_ORDER[self.spawned]
+        # After the opening: carriers sized to the haul distance but capped at 2 per miner
+        # (field miners haul their own ore when short), ~1 standard per 2 miners.
+        miners, carriers = counts.get("MINER", 0), counts.get("CARRIER", 0)
+        standards, scouts = counts.get("STANDARD", 0), counts.get("SCOUT", 0)
+        if self.field and carriers < miners * min(self.carriers_per_miner(), 2):
+            return "CARRIER"
+        if standards < (miners + 1) // 2:
+            return "STANDARD"
+        if scouts < 1:
+            return "SCOUT"
+        return "MINER"
+
+    # ------------------------------------------------------------------ strategy
+    def decide(self):
+        cmds = []
+        bank = self.players[self.me]["bank"]
+        mine_ids = {r["id"] for r in self.my_rovers}
+        by_cls = {}
+        for r in self.my_rovers:
+            by_cls.setdefault(r["cls"], []).append(r)
+        counts = {k: len(v) for k, v in by_cls.items()}
+        miners = by_cls.get("MINER", [])
+        carriers = by_cls.get("CARRIER", [])
+
+        self.pick_field()
+        self.assign_roles(miners, carriers)
+        field_miners = [m for m in miners if self.role.get(m["id"]) == "field"]
+        if self.turn % 25 == 0:
+            log(f"[turn {self.turn}] bank {bank} counts {counts} field {self.field} "
+                f"field_miners {len(field_miners)} carriers "
+                f"{[(c['cargo'], self.carrier_state.get(c['id'])) for c in carriers]} "
+                f"miner_cargo {[(m['cargo'], self.role.get(m['id'])) for m in miners]}")
+
+        # ---- team commands: spawn + upgrade (never in the last SPEND_CUTOFF turns)
+        spending = self.turns_left() > SPEND_CUTOFF
+        vault_busy = any(r["pos"] == self.home for r in self.my_rovers + self.enemies)
+        if spending and not vault_busy and len(self.my_rovers) < self.cfg.get("max_rovers", 40):
+            want = self.pick_spawn(counts)
+            if bank >= self.cost(want):
+                cmds.append(f"S {want}")
+                bank -= self.cost(want)
+                self.spawned += 1
+        if spending:
+            up = self.pick_upgrade(counts, bank)
+            if up:
+                cmds.append(f"U {up}")
+                bank -= self.upgrade_cost(self.level(up) + 1)
+
+        # ---- movement bookkeeping
+        claimed = {r["pos"] for r in self.my_rovers + self.enemies}
+        final = {r["id"]: r["pos"] for r in self.my_rovers}  # where each of our rovers ends up
+        incoming = {}                                        # carrier id -> ore promised this turn
+        acted = set()
+
+        def go(r, goal):
+            if r["stuck"]:
+                return False
+            pos = r["pos"]
+            d = self.bfs_step(pos, goal, claimed - {pos})
+            if d is None:
+                return False
+            dx, dy = DIRS[d]
+            nxt = (pos[0] + dx, pos[1] + dy)
+            claimed.discard(pos)
+            claimed.add(nxt)
+            final[r["id"]] = nxt
+            cmds.append(f"M {r['id']} {d}")
+            return True
+
+        def go_home(r):
+            # All deposit tiles taken? Queue as close to the vault as we can instead of freezing.
+            if go(r, self.deposit_tile):
+                return True
+            here = dist(r["pos"], self.home)
+            return go(r, lambda c: c != self.home and dist(c, self.home) < here)
+
+        def danger(r, radius=DANGER_RADIUS):
+            """Enemies within radius, and whether our standards nearby outnumber them."""
+            near = [e for e in self.enemies if dist(e["pos"], r["pos"]) <= radius]
+            guards = [s for s in by_cls.get("STANDARD", []) if dist(s["pos"], r["pos"]) <= radius + 1]
+            return near, len(guards) >= len(near)
+
+        def endgame(r):
+            # Paths are longer than straight-line distance and rovers queue at the vault, so the
+            # safety margin grows with how far out the rover is.
+            d = dist(r["pos"], self.home)
+            return self.turns_left() <= d + HOME_MARGIN + d // 3
+
+        def attack_adjacent(r):
+            rng = self.cfg.get("attack_range", 1)
+            targets = [e for e in self.enemies if dist(e["pos"], r["pos"]) <= rng]
+            if not targets:
+                return False
+            # Focus the weakest; prefer loaded haulers (their cargo drops as coins we can grab).
+            t = min(targets, key=lambda e: (e["hp"], -e["cargo"]))
+            cmds.append(f"A {r['id']} {t['id']}")
+            return True
+
+        def grab_coins(r):
+            room = self.cargo_cap(r) - r["cargo"]
+            if room <= 0:
+                return False
+            near = [c for c, v in self.coins.items()
+                    if v >= MIN_COINS and dist(c, r["pos"]) <= COIN_RADIUS and c not in claimed]
+            if not near:
+                return False
+            return go(r, lambda c: c in near)
+
+        # Processing order matters: carriers move first so miners know where they'll be for transfers.
+        order = (by_cls.get("STANDARD", []) + by_cls.get("SCOUT", []) + carriers + miners)
+        for r in order:
+            if self.out_of_time():
+                # Running late: keep the cheapest useful action and stop thinking.
+                if r["cls"] != "CARRIER" and self.ore.get(r["pos"], 0) > 0 \
+                        and r["cargo"] < self.cargo_cap(r):
+                    cmds.append(f"X {r['id']}")
+                continue
+            cls = r["cls"]
+            if cls == "STANDARD":
+                self.act_standard(r, cmds, go, go_home, attack_adjacent, grab_coins, endgame, field_miners)
+            elif cls == "SCOUT":
+                self.act_scout(r, cmds, go, go_home, danger, endgame, bank)
+                if cmds and cmds[-1].startswith(f"R {r['id']}"):
+                    bank -= self.cfg.get("scan_cost", 25)
+            elif cls == "CARRIER":
+                self.act_carrier(r, go, go_home, danger, grab_coins, endgame, field_miners, miners)
+            else:  # MINER
+                self.act_miner(r, cmds, go, go_home, danger, attack_adjacent, endgame,
+                               carriers, final, incoming)
+        return cmds
+
+    def pick_upgrade(self, counts, bank):
+        # Hauling is the bottleneck, so CARGO (carriers get 3x) comes first, then ARMOR.
+        keep = 120  # never drain the bank to zero for an upgrade
+        for name, need in (("CARGO", counts.get("CARRIER", 0) >= 2),
+                           ("ARMOR", len(self.my_rovers) >= 8),
+                           ("CARGO", counts.get("CARRIER", 0) >= 4),
+                           ("DRILL", counts.get("MINER", 0) >= 4)):
+            lv = self.level(name)
+            if need and lv < self.cfg.get("max_level", 3) and bank >= self.upgrade_cost(lv + 1) + keep:
+                return name
+        return None
+
+    # ------------------------------------------------------------------ roles
+    def act_standard(self, r, cmds, go, go_home, attack_adjacent, grab_coins, endgame, field_miners):
+        if attack_adjacent(r):
+            return
+        if r["cargo"] > 0 and endgame(r):
+            go_home(r)
+            return
+        # Chase enemies that come near our field miners (or our vault when we have no field).
+        anchor = self.field if field_miners else self.home
+        threats = [e for e in self.enemies if dist(e["pos"], anchor) <= GUARD_RADIUS + FIELD_RADIUS]
+        if threats:
+            tgt = min(threats, key=lambda e: dist(e["pos"], r["pos"]))
+            if go(r, lambda c: dist(c, tgt["pos"]) <= 1):
+                return
+        if grab_coins(r):
+            return
+        # Early on (and whenever the home field still has ore and nobody is threatening the
+        # field) a standard earns more mining at home than standing guard.
+        if self.home_ore() and (len(field_miners) < 2 or not self.enemies):
+            self.mine_or_deposit(r, cmds, go, go_home, self.home_ore())
+            return
+        if field_miners:
+            # Stand guard on the side of the field facing the nearest enemy vault.
+            ev = min(self.enemy_vaults, key=lambda v: dist(v, self.field)) if self.enemy_vaults else self.field
+            post = lambda c: dist(c, self.field) <= FIELD_RADIUS + 2 and dist(c, ev) < dist(self.field, ev)
+            if not post(r["pos"]):
+                go(r, post)
+            return
+        # No expedition yet: earn money on the home field.
+        self.mine_or_deposit(r, cmds, go, go_home, self.home_ore())
+
+    def act_scout(self, r, cmds, go, go_home, danger, endgame, bank):
+        if r["cargo"] > 0 and endgame(r):
+            go_home(r)
+            return
+        near, guarded = danger(r)
+        if near and not guarded:
+            go(r, lambda c: dist(c, self.home) < dist(r["pos"], self.home))
+            return
+        if self.field and self.field not in self.scanned and dist(r["pos"], self.field) <= 2 \
+                and bank >= self.cfg.get("scan_cost", 25) + 50:
+            cmds.append(f"R {r['id']}")
+            self.scanned.add(self.field)
+            return
+        if self.field and self.field not in self.scanned:
+            go(r, lambda c: dist(c, self.field) <= 2)
+            return
+        if self.field:
+            # Lookout: sit a few tiles past the field toward the enemy.
+            ev = min(self.enemy_vaults, key=lambda v: dist(v, self.field)) if self.enemy_vaults else self.field
+            post = lambda c: 3 <= dist(c, self.field) <= 5 and dist(c, ev) < dist(self.field, ev)
+            if not post(r["pos"]):
+                go(r, post)
+            return
+        # No field yet: explore the nearest unknown ground.
+        go(r, lambda c: any((c[0] + dx, c[1] + dy) not in self.tile for dx, dy in DIRS.values()))
+
+    def act_carrier(self, r, go, go_home, danger, grab_coins, endgame, field_miners, miners):
+        cap = self.cargo_cap(r)
+        state = self.carrier_state.get(r["id"], "load")
+        near, guarded = danger(r)
+        if r["cargo"] >= cap * CARRIER_FULL or endgame(r) or (near and not guarded and r["cargo"] > 0):
+            state = "haul"
+        if state == "haul" and r["cargo"] == 0:
+            state = "load"
+        self.carrier_state[r["id"]] = state
+        if state == "haul":
+            go_home(r)
+            return
+        if self.deposit_tile(r["pos"]) and r["cargo"] == 0 and (endgame(r) or not field_miners):
+            # Nothing to haul right now: don't block the vault entrance.
+            go(r, lambda c: c != self.home and not self.deposit_tile(c) and 2 <= dist(c, self.home) <= 4)
+            return
+        if near and not guarded:
+            go(r, lambda c: dist(c, self.home) < dist(r["pos"], self.home))
+            return
+        if grab_coins(r):
+            return
+        # Serve loaded field miners first, then home miners, then wait at the field.
+        loaded = [m["pos"] for m in field_miners if m["cargo"] > 0] or \
+                 [m["pos"] for m in miners if m["cargo"] > 0 and dist(m["pos"], self.home) > 1]
+        if loaded:
+            if not any(dist(r["pos"], m) <= 1 for m in loaded):
+                go(r, lambda c: any(dist(c, m) == 1 for m in loaded))
+            return
+        if self.field and dist(r["pos"], self.field) > FIELD_RADIUS + 1:
+            go(r, lambda c: dist(c, self.field) <= FIELD_RADIUS + 1)
+
+    def act_miner(self, r, cmds, go, go_home, danger, attack_adjacent, endgame, carriers, final, incoming):
+        cap = self.cargo_cap(r)
+        if endgame(r):
+            if r["cargo"] > 0:
+                go_home(r)
+            return
+        near, guarded = danger(r)
+        if near and not guarded:
+            # Run. A miner with cargo dying hands the enemy coins and a bounty.
+            if not go(r, lambda c: dist(c, self.home) < dist(r["pos"], self.home)):
+                attack_adjacent(r)
+            return
+        # Hand ore to a carrier that will be next to us after this turn's moves.
+        if r["cargo"] > 0:
+            for c in carriers:
+                room = self.cargo_cap(c) - c["cargo"] - incoming.get(c["id"], 0)
+                if room > 0 and dist(final[c["id"]], final[r["id"]]) <= self.cfg.get("transfer_range", 1) \
+                        and self.carrier_state.get(c["id"]) == "load" \
+                        and (r["cargo"] >= cap // 2 or self.ore.get(r["pos"], 0) == 0):
+                    cmds.append(f"T {r['id']} {c['id']}")
+                    incoming[c["id"]] = incoming.get(c["id"], 0) + min(room, r["cargo"])
+                    return
+        if self.role.get(r["id"]) == "field" and self.field:
+            targets = [c for c, o in self.ore.items()
+                       if o > 0 and self.in_field(c) and self.tile.get(c) not in "~H"]
+            if r["cargo"] >= cap:
+                # Full: wait only if a carrier with room is close; otherwise walk it home ourselves.
+                close = [c for c in carriers if self.carrier_state.get(c["id"]) == "load"
+                         and self.cargo_cap(c) - c["cargo"] > 0 and dist(c["pos"], r["pos"]) <= 4]
+                if not close:
+                    go_home(r)
+                return
+            if self.ore.get(r["pos"], 0) > 0 and self.in_field(r["pos"]):
+                cmds.append(f"X {r['id']}")
+            elif targets:
+                go(r, lambda c: c in targets and c not in final.values())
+            else:
+                self.mine_or_deposit(r, cmds, go, go_home, self.home_ore())
+            return
+        self.mine_or_deposit(r, cmds, go, go_home, self.home_ore())
+
+    def mine_or_deposit(self, r, cmds, go, go_home, ore_tiles):
+        """Home-field loop: mine, walk home when full. Tiles next to the vault bank every turn,
+        except near the end of the game, when we keep them clear for rovers coming home."""
+        cap = self.cargo_cap(r)
+        rush = self.turns_left() <= 25
+        if rush:
+            ore_tiles = [c for c in ore_tiles if not self.deposit_tile(c)]
+        if r["cargo"] >= cap:
+            go_home(r)
+            return
+        if self.ore.get(r["pos"], 0) > 0 and r["pos"] != self.home and self.tile.get(r["pos"]) != "~" \
+                and not (rush and self.deposit_tile(r["pos"])):
+            cmds.append(f"X {r['id']}")
+            return
+        if r["cargo"] == 0 and self.deposit_tile(r["pos"]) and not ore_tiles:
+            # Empty and idle on a deposit tile: step aside so others can bank.
+            if go(r, lambda c: c != self.home and not self.deposit_tile(c) and dist(c, self.home) <= 4):
+                return
+        if r["cargo"] > 0 and self.deposit_tile(r["pos"]) is False and not ore_tiles:
+            go_home(r)
+            return
+        if ore_tiles:
+            # Prefer tiles where we bank automatically (within 1 of the vault).
+            best = [c for c in ore_tiles if self.deposit_tile(c)] or ore_tiles
+            if go(r, lambda c: c in best and c != self.home):
+                return
+        if r["cargo"] > 0:
+            go_home(r)
+            return
+        # Nothing known nearby: explore.
+        go(r, lambda c: any((c[0] + dx, c[1] + dy) not in self.tile for dx, dy in DIRS.values()))
+
+
+def main():
+    bot = Bot()
+    print("READY", flush=True)
+    log(f"I am player {bot.me} of {bot.P}, vault at {bot.home}, map {bot.W}x{bot.H}")
+    while True:
+        bot.read_turn()
+        try:
+            cmds = bot.decide()
+        except Exception as e:  # never crash: an empty turn is better than elimination
+            import traceback
+            log(f"[turn {bot.turn}] error: {e!r}\n{traceback.format_exc()}")
+            cmds = []
+        print(f"{bot.turn};" + ";".join(cmds), flush=True)
+
+
+if __name__ == "__main__":
+    main()
